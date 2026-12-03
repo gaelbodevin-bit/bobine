@@ -207,7 +207,12 @@ export const EN = {
   "Clé RAWG (jeux vidéo)": "RAWG key (video games)", "Jaquettes, fiches et sorties des jeux. Clé gratuite sur": "Game covers, details and releases. Free key at", "Texte auto": "Text (auto)",
   "Les épisodes cochés à partir d'octobre 2026 sont datés précisément ; avant, l'estimation se base sur les saisons sorties cette année. Les rattrapages d'historique en masse ne sont pas comptés.": "Episodes checked since October 2026 are dated precisely; before that, the estimate is based on seasons released this year. Bulk history catch-ups aren't counted.",
   "films": "movies", "film": "movie", "jeux": "games", "jeu": "game", "saison": "season", "saisons": "seasons", "jeux terminés": "games finished", "séries vues": "shows watched",
-  "épisode": "episode", "épisodes": "episodes", "série": "show", "séries": "shows", "plus tard,": "later,", "précédent": "previous"
+  "épisode": "episode", "épisodes": "episodes", "série": "show", "séries": "shows", "plus tard,": "later,", "précédent": "previous",
+  // ── Déménagement vers app.playwatch.app ──
+  "Playwatch a déménagé": "Playwatch has moved", "Ouvrir": "Open",
+  "Nouvelle adresse : app.playwatch.app. Ouvre-la, connecte-toi et ajoute-la à ton écran d'accueil : tes listes et tes réglages suivent. Tu pourras ensuite supprimer cette icône.": "New address: app.playwatch.app. Open it, sign in and add it to your home screen: your lists and settings come with you. You can then delete this icon.",
+  "Réactive tes notifications": "Turn your notifications back on",
+  "Playwatch a changé d'adresse : autorise à nouveau les notifications pour être prévenu des sorties.": "Playwatch has a new address: allow notifications again to hear about new releases."
 };
 
 // Motifs : [expression régulière sur le texte complet, remplacement (texte ou fonction (groupes, tr))]

@@ -85,7 +85,7 @@ const pimg = (path, alt, size = "w342") => path
 // ═════════════ État UI + caches de détails ═════════════
 const ui = { tab: "series", seriesFilter: "watching", sugSeg: "movie", sug: {}, movieSeg: "watchlist", seriesView: (() => { try { return localStorage.getItem("bobine:sview") || "grid"; } catch { return "grid"; } })(), q: "", pushStatus: null, mode: null };
 ui.nospoil = (() => { try { return localStorage.getItem("bobine:nospoil") === "1"; } catch { return false; } })();
-const APP_V = "v67";   // version affichée dans le journal des plantages (garder alignée sur sw.js)
+const APP_V = "v68";   // version affichée dans le journal des plantages (garder alignée sur sw.js)
 const ADMINS = ["gael.bodevin@gmail.com", "bluecellproduction@gmail.com", "fast.and.spermious@gmail.com"];
 const isAdmin = () => ADMINS.includes((store.data.user?.email || "").toLowerCase());
 
@@ -445,7 +445,12 @@ function banners() {
   const ry = recapYear(), mo = new Date().getMonth();
   if ((mo === 11 || (mo === 0 && new Date().getDate() <= 15)) && !localStorage.getItem("bobine:norecap" + ry) && store.data.shows.size + store.data.movies.size >= 3)
     h += `<div class="banner recapb">${I.spark}<div><b>Ta rétro ${ry} est prête</b><br>Ton année en séries, films et jeux.</div><button class="btn sm pri" data-a="recap" data-v="${ry}">Voir</button><button class="x" data-a="dismiss" data-v="norecap${ry}">${I.x}</button></div>`;
-  if (push.isIOS && !push.isStandalone() && !localStorage.getItem("bobine:noinstall"))
+  const today = new Date().toDateString();
+  if (MOVE_LIVE && onOldHost && platform() === "web-installee" && localStorage.getItem("bobine:nomove") !== today)
+    h += `<div class="banner">${I.spark}<div><b>Playwatch a déménagé</b><br>Nouvelle adresse : app.playwatch.app. Ouvre-la, connecte-toi et ajoute-la à ton écran d'accueil : tes listes et tes réglages suivent. Tu pourras ensuite supprimer cette icône.</div><button class="btn sm pri" data-a="moveOpen">Ouvrir</button><button class="x" data-a="moveLater">${I.x}</button></div>`;
+  if (!onOldHost && ui.pushStatus === "off" && ui.userDoc?.prefs?.["~hadPush"] === "1" && !localStorage.getItem("bobine:nopush2"))
+    h += `<div class="banner">${I.bell}<div><b>Réactive tes notifications</b><br>Playwatch a changé d'adresse : autorise à nouveau les notifications pour être prévenu des sorties.</div><button class="btn sm pri" data-a="pushOn">Activer</button><button class="x" data-a="dismiss" data-v="nopush2">${I.x}</button></div>`;
+  else if (push.isIOS && !push.isStandalone() && !localStorage.getItem("bobine:noinstall"))
     h += `<div class="banner">${I.share}<div><b>Installe Playwatch</b><br>Partager → « Sur l'écran d'accueil » pour l'app plein écran et les notifications.</div><button class="x" data-a="dismiss" data-v="noinstall">${I.x}</button></div>`;
   else if (ui.pushStatus === "off" && !localStorage.getItem("bobine:nopush"))
     h += `<div class="banner">${I.bell}<div><b>Nouveaux épisodes</b><br>Active les notifications pour être prévenu dès leur sortie.</div><button class="btn sm pri" data-a="pushOn">Activer</button><button class="x" data-a="dismiss" data-v="nopush">${I.x}</button></div>`;
@@ -2572,6 +2577,8 @@ const A = {
   },
   synMore: () => { const sh = sheets.at(-1); if (sh) { sh.state.full = !sh.state.full; sh.refresh(); } },
   dismiss: el => { localStorage.setItem("bobine:" + el.dataset.v, "1"); renderView(); },
+  moveOpen: () => { window.open(NEW_ORIGIN + "/", "_blank", "noopener"); },
+  moveLater: () => { try { localStorage.setItem("bobine:nomove", new Date().toDateString()); } catch { } renderView(); },
 
   async watchNext(el) {
     const id = +el.dataset.id, s = +el.dataset.s, e = +el.dataset.e;
@@ -2926,6 +2933,50 @@ function fatal(e) {
   bare(`${logo}<p>Playwatch n'a pas pu s'afficher.</p><button class="btn pri" id="relaunch">Relancer</button><p class="err" style="font-size:12px;opacity:.75;margin-top:18px;word-break:break-word">${errText(e)}${bootErr && errText(bootErr) !== errText(e) ? "<br>" + errText(bootErr) : ""}</p>`);
   $("#relaunch").onclick = relaunch;
 }
+// ═════════════ Déménagement vers app.playwatch.app + sauvegarde des réglages dans le compte ═════════════
+// Les réglages gardés sur l'appareil (langue, filtres, vues, thèmes perso, messages fermés…) sont recopiés dans le
+// compte (users.prefs) et réinjectés à la première ouverture sur un nouvel appareil ou une nouvelle adresse.
+const NEW_ORIGIN = "https://app.playwatch.app", OLD_HOST = "gaelbodevin-bit.github.io";
+const MOVE_LIVE = false;   // passe à true quand app.playwatch.app sert l'appli : l'ancienne adresse redirige alors
+const onOldHost = location.host === OLD_HOST;
+const PREF_SKIP = /^bobine:(userdoc|premium|tmdb|rawg|refpending|seen:|badges:|bflags:|refpromo:|prefsRestored)/;
+function localPrefs() {
+  const o = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith("bobine:") || PREF_SKIP.test(k)) continue;
+      const v = localStorage.getItem(k);
+      if (v != null && v.length < 20000) o[k.slice(7)] = v;
+    }
+  } catch { }
+  return o;
+}
+// Première ouverture sur cette adresse/cet appareil : on réinjecte les réglages du compte qui manquent ici
+function restorePrefs(d) {
+  try { if (localStorage.getItem("bobine:prefsRestored")) return false; localStorage.setItem("bobine:prefsRestored", "1"); } catch { return false; }
+  if (onOldHost || !d?.prefs) return false;
+  let n = 0;
+  for (const [k, v] of Object.entries(d.prefs)) {
+    if (k.startsWith("~") || typeof v !== "string") continue;
+    try { if (localStorage.getItem("bobine:" + k) == null) { localStorage.setItem("bobine:" + k, v); n++; } } catch { }
+  }
+  return n > 0;
+}
+function backupPrefs(d) {
+  const u = store.data.user; if (!u || u.local) return Promise.resolve();
+  const p = localPrefs(), old = d?.prefs || {};
+  p["~hadPush"] = ui.pushStatus === "on" ? "1" : old["~hadPush"] || "";
+  if (JSON.stringify(p) === JSON.stringify(old)) return Promise.resolve();
+  return store.setUserDoc({ prefs: p, prefsAt: Date.now() }).catch(() => { });
+}
+// Navigateur sur l'ancienne adresse → nouvelle adresse (l'appli Android et la version installée ne sont pas redirigées)
+function moveRedirect() {
+  if (!MOVE_LIVE || !onOldHost || platform() !== "web") return false;
+  location.replace(NEW_ORIGIN + "/" + location.search + location.hash);
+  return true;
+}
+
 let startRun = 0;
 async function startApp() {
   const run = ++startRun;
@@ -2969,6 +3020,7 @@ async function startApp() {
   // Préférences liées au compte (mode sans spoiler choisi sur un autre appareil, calendrier)
   (doc0 ? Promise.resolve(doc0) : docP.then(d => d || store.getUserDoc())).then(d => {
     if (!d) return;
+    if (restorePrefs(d)) { location.reload(); return; }
     ui.userDoc = d; if (typeof d.nospoil === "boolean" && d.nospoil !== ui.nospoil) setNoSpoil(d.nospoil, true); syncPresets(d);
     trackOrigin(d); refStartup(d);
     // Apparence : celle du compte si elle est plus récente (déjà appliquée au démarrage si elle était arrivée à temps) ;
@@ -2976,6 +3028,8 @@ async function startApp() {
     if (!lookDone && !applyAccountLook(d) && !d.look && lookAtLocal()) syncLookSoon();
     // Langue et pays de l'utilisateur : utilisés par les notifications et le calendrier (serveur)
     if (store.data.user && !store.data.user.local && (d.lang !== UILANG || d.region !== UIREGION)) store.setUserDoc({ lang: UILANG, region: UIREGION }).catch(() => { });
+    // Réglages de l'appareil sauvegardés dans le compte (après la vérif des notifications), puis déménagement éventuel
+    until(pushP, Date.now() + 3000).then(() => backupPrefs(d)).then(() => moveRedirect());
   }).catch(() => { });
   // Retour du paiement Stripe (?paid=1) : le droit Premium arrive par le serveur dans les secondes qui suivent
   try { const u = new URL(location.href); if (u.searchParams.has("paid")) { u.searchParams.delete("paid"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); toast("Paiement reçu ! Premium s'active dans quelques secondes.", null, null, 6000); } } catch { }
@@ -2987,7 +3041,7 @@ async function boot() {
   if (!$("#view .boot")) $("#view").innerHTML = `<div class="boot">${logo}</div>`;
   try { await store.init(); }
   catch (e) { console.error(e); return fatal(e); }
-  if (store.hasFirebase && !store.data.user) return renderAuth();
+  if (store.hasFirebase && !store.data.user) { if (moveRedirect()) return; return renderAuth(); }
   startApp();
 }
 
