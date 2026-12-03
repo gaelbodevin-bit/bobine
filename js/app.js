@@ -85,7 +85,7 @@ const pimg = (path, alt, size = "w342") => path
 // ═════════════ État UI + caches de détails ═════════════
 const ui = { tab: "series", seriesFilter: "watching", sugSeg: "movie", sug: {}, movieSeg: "watchlist", seriesView: (() => { try { return localStorage.getItem("bobine:sview") || "grid"; } catch { return "grid"; } })(), q: "", pushStatus: null, mode: null };
 ui.nospoil = (() => { try { return localStorage.getItem("bobine:nospoil") === "1"; } catch { return false; } })();
-const APP_V = "v66";   // version affichée dans le journal des plantages (garder alignée sur sw.js)
+const APP_V = "v67";   // version affichée dans le journal des plantages (garder alignée sur sw.js)
 const ADMINS = ["gael.bodevin@gmail.com", "bluecellproduction@gmail.com", "fast.and.spermious@gmail.com"];
 const isAdmin = () => ADMINS.includes((store.data.user?.email || "").toLowerCase());
 
@@ -1498,17 +1498,24 @@ function openSignups() {
     let h = `<div class="body"><h2 style="margin:8px 0 4px">Comptes</h2><p style="color:var(--mu);font-size:13px;margin:0 0 14px">Comptes Playwatch, du plus récent au plus ancien, avec leur origine et les plateformes qu'ils utilisent. L'origine n'est connue que pour les comptes créés depuis la v59.</p>`;
     if (sh.state.err) return h + `<div class="info">${I.lock}<div>${esc(sh.state.err)}</div></div></div>`;
     if (!L) return h + `<div class="sk" style="height:140px;border-radius:12px"></div></div>`;
-    const cnt = o => L.filter(r => r.origin === o).length, week = L.filter(r => r.createdAt && Date.now() - r.createdAt < 7 * 86400e3).length;
-    h += `<div class="stats" style="margin-bottom:12px"><div class="stat"><b>${L.length}</b><span>comptes</span></div><div class="stat"><b>${week}</b><span>créés en 7 j</span></div><div class="stat"><b>${cnt("android")}</b><span>via Google Play</span></div><div class="stat"><b>${cnt("web") + cnt("web-installee")}</b><span>via le web</span></div></div>`;
-    h += `<div class="chips" style="margin-bottom:10px">${[["all", "Tous"], ["android", "Google Play"], ["web", "Web"], ["avant-suivi", "Anciens"]].map(([k, n]) => `<button class="chip${f === k ? " on" : ""}" data-a="signupF" data-v="${k}">${n}</button>`).join("")}</div>`;
+    const now = Date.now(), cnt = o => L.filter(r => r.origin === o).length, week = L.filter(r => r.createdAt && now - r.createdAt < 7 * 86400e3).length;
+    const actL = d => L.filter(r => r.lastSeen && now - r.lastSeen < d * 86400e3), a30 = actL(30), onPlay = a30.filter(r => r.lastPlatform === "android").length;
+    h += `<h3 style="margin:0 0 8px;font-size:15px">Utilisateurs actifs</h3><div class="stats" style="grid-template-columns:repeat(3,1fr);margin-bottom:8px"><div class="stat"><b>${actL(1).length}</b><span>24 h</span></div><div class="stat"><b>${actL(7).length}</b><span>7 jours</span></div><div class="stat"><b>${a30.length}</b><span>30 jours</span></div></div>`;
+    h += `<p style="color:var(--mu);font-size:12.5px;margin:0 0 16px">Sur 30 jours : ${onPlay} sur l'appli Google Play, ${a30.length - onPlay} sur le web (navigateur ou version installée). La Play Console ne compte que les premiers.</p>`;
+    h += `<h3 style="margin:0 0 8px;font-size:15px">Inscriptions</h3><div class="stats" style="margin-bottom:12px"><div class="stat"><b>${L.length}</b><span>comptes</span></div><div class="stat"><b>${week}</b><span>créés en 7 j</span></div><div class="stat"><b>${cnt("android")}</b><span>via Google Play</span></div><div class="stat"><b>${cnt("web") + cnt("web-installee")}</b><span>via le web</span></div></div>`;
+    h += `<div class="chips" style="margin-bottom:8px">${[["all", "Tous"], ["android", "Google Play"], ["web", "Web"], ["avant-suivi", "Anciens"]].map(([k, n]) => `<button class="chip${f === k ? " on" : ""}" data-a="signupF" data-v="${k}">${n}</button>`).join("")}</div>`;
+    const so = sh.state.sort || "created";
+    h += `<div class="chips" style="margin-bottom:10px">${[["created", "Trier : inscription"], ["seen", "Trier : dernière visite"]].map(([k, n]) => `<button class="chip${so === k ? " on" : ""}" data-a="signupS" data-v="${k}">${n}</button>`).join("")}</div>`;
     const list = L.filter(r => f === "all" || (f === "web" ? r.origin === "web" || r.origin === "web-installee" : r.origin === f));
+    if (so === "seen") list.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
     if (!list.length) return h + `<div class="empty" style="padding:24px 10px"><p>Aucun compte dans cette catégorie.</p></div></div>`;
     const dt = t => t ? new Date(t).toLocaleDateString(LOC, { day: "numeric", month: "short", year: "2-digit" }) : "?";
+    const ago = t => { if (!t) return "jamais"; const d = Math.floor((now - t) / 86400e3); return d <= 0 ? "aujourd'hui" : d === 1 ? "hier" : `il y a ${d} j`; };
     for (const r of list) {
       const plats = Object.keys(r.platforms || {}).map(p => PLAT_N[p] || p).join(", ");
       const org = r.origin === "avant-suivi" ? "compte antérieur" : PLAT_N[r.origin] || "?";
       const ps = r.premium ? (r.premiumSource === "referral" ? " ✨ (parrainage)" : " ✨") : "";
-      h += `<div class="errrow" style="padding:10px 0;border-bottom:1px solid var(--line)"><b style="display:block;overflow-wrap:anywhere">${esc(r.email || r.id)}${ps}</b><small style="color:var(--mu)">Créé le ${dt(r.createdAt)} · origine : ${esc(org)} · vu le ${dt(r.lastSeen)}${plats ? " · " + esc(plats) : ""}${r.region ? " · " + esc(r.region) : ""}${r.referredBy ? " · parrainé (" + esc(r.referredBy) + ")" : ""}</small></div>`;
+      h += `<div class="errrow" style="padding:10px 0;border-bottom:1px solid var(--line)"><b style="display:block;overflow-wrap:anywhere">${esc(r.email || r.id)}${ps}</b><small style="color:var(--mu)">Créé le ${dt(r.createdAt)} · origine : ${esc(org)} · vu ${ago(r.lastSeen)}${r.lastPlatform ? " (" + esc(PLAT_N[r.lastPlatform] || r.lastPlatform) + ")" : ""}${plats ? " · " + esc(plats) : ""}${r.region ? " · " + esc(r.region) : ""}${r.referredBy ? " · parrainé (" + esc(r.referredBy) + ")" : ""}</small></div>`;
     }
     return h + `</div>`;
   });
@@ -2439,6 +2446,7 @@ const A = {
   refClaim: () => claimRef($("#refin")?.value),
   refVerify: async () => { try { await store.sendVerifyEmail(); toast(BL("E-mail envoyé : clique sur le lien qu'il contient", "Email sent: click the link inside")); } catch (e) { toast(e?.code === "auth/too-many-requests" ? BL("Patiente un peu avant de redemander l'e-mail", "Wait a bit before asking again") : BL("Envoi impossible pour le moment", "Couldn't send it right now")); } },
   signupF: el => { const sh = sheets.at(-1); if (sh) { sh.state.f = el.dataset.v; sh.refresh(); } },
+  signupS: el => { const sh = sheets.at(-1); if (sh) { sh.state.sort = el.dataset.v; sh.refresh(); } },
   gretry: () => doGSearch(),
   badges: () => openBadges(),
   badge: el => openBadge(el.dataset.v),
