@@ -19,7 +19,7 @@ const IGDB_ID = (process.env.IGDB_CLIENT_ID || "").trim();
 const IGDB_SECRET = (process.env.IGDB_CLIENT_SECRET || "").trim();
 export const IGDB_OFFSET = 900000000;
 const H = 3600e3;
-const ORIGINS = [/^https:\/\/gaelbodevin-bit\.github\.io$/, /^https:\/\/(www\.)?playwatch\.app$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+const ORIGINS = [/^https:\/\/gaelbodevin-bit\.github\.io$/, /^https:\/\/((www|app)\.)?playwatch\.app$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 
 // ─────────────── Cache Firestore ───────────────
 const keyOf = (path, params) => createHash("sha1").update(path + "?" + new URLSearchParams(Object.entries(params).sort()).toString()).digest("hex");
