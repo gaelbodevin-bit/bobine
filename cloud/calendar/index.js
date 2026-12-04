@@ -10,7 +10,7 @@ import { getFirestore } from "firebase-admin/firestore";
 initializeApp();
 const db = getFirestore();
 const TMDB_KEY = (process.env.TMDB_KEY || "").trim();
-const APP_URL = "https://gaelbodevin-bit.github.io/bobine/";
+const APP_URL = "https://app.playwatch.app/";
 const DAY = 864e5, TTL = 6 * 3600e3;
 const SE = (s, e) => `S${String(s).padStart(2, "0")}E${String(e).padStart(2, "0")}`;
 const iso = t => new Date(t).toISOString().slice(0, 10);
