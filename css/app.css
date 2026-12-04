@@ -579,3 +579,11 @@ html[class*=rad-] .bdg:not(.sheet):not(#tabs),html[class*=rad-] .bdot:not(.sheet
 .refck>span{width:20px;height:20px;border-radius:50%;border:2px solid var(--s3);display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
 .refck.ok{color:var(--tx)}.refck.ok>span{background:var(--ac);border-color:var(--ac);color:var(--ac-tx,#1a1400)}
 .btn.sm{padding:5px 10px;font-size:13px;min-height:0}
+/* Confirmation dans l'appli (remplace confirm() du navigateur) */
+.cdlg{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:rgba(0,0,0,.55);opacity:0;transition:opacity .18s ease}
+.cdlg.in{opacity:1}
+.cdlg .cbox{width:100%;max-width:360px;background:var(--s1);border:1px solid var(--line);border-radius:var(--r2);padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.45);transform:scale(.96);transition:transform .18s ease}
+.cdlg.in .cbox{transform:none}
+.cdlg p{margin:0 0 18px;font-size:15.5px;line-height:1.45}
+.cdlg .cbtns{display:flex;gap:10px}
+@media (prefers-reduced-motion:reduce){.cdlg,.cdlg .cbox{transition:none}}

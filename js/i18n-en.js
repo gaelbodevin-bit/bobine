@@ -212,6 +212,10 @@ export const EN = {
   "Playwatch a déménagé": "Playwatch has moved", "Ouvrir": "Open",
   "Nouvelle adresse : app.playwatch.app. Ouvre-la, connecte-toi et ajoute-la à ton écran d'accueil : tes listes et tes réglages suivent. Tu pourras ensuite supprimer cette icône.": "New address: app.playwatch.app. Open it, sign in and add it to your home screen: your lists and settings come with you. You can then delete this icon.",
   "Réactive tes notifications": "Turn your notifications back on",
+  "Confirmer": "Confirm", "Remplacer": "Replace", "Réinitialiser": "Reset", "Retirer": "Remove", "Tout effacer": "Erase everything",
+  "Vraiment ? C'est définitif.": "Are you sure? This can't be undone.",
+  "Effacer TOUTES tes séries, épisodes vus et films ? (exporte d'abord une sauvegarde)": "Erase ALL your shows, watched episodes and movies? (export a backup first)",
+  "Remettre l'apparence par défaut (couleurs, texte, coins, barre et ordre des onglets) ? Tes presets sont conservés.": "Restore the default look (colors, text, corners, bar and tab order)? Your presets are kept.",
   "Playwatch a changé d'adresse : autorise à nouveau les notifications pour être prévenu des sorties.": "Playwatch has a new address: allow notifications again to hear about new releases."
 };
 

@@ -85,7 +85,7 @@ const pimg = (path, alt, size = "w342") => path
 // ═════════════ État UI + caches de détails ═════════════
 const ui = { tab: "series", seriesFilter: "watching", sugSeg: "movie", sug: {}, movieSeg: "watchlist", seriesView: (() => { try { return localStorage.getItem("bobine:sview") || "grid"; } catch { return "grid"; } })(), q: "", pushStatus: null, mode: null };
 ui.nospoil = (() => { try { return localStorage.getItem("bobine:nospoil") === "1"; } catch { return false; } })();
-const APP_V = "v68";   // version affichée dans le journal des plantages (garder alignée sur sw.js)
+const APP_V = "v69";   // version affichée dans le journal des plantages (garder alignée sur sw.js)
 const ADMINS = ["gael.bodevin@gmail.com", "bluecellproduction@gmail.com", "fast.and.spermious@gmail.com"];
 const isAdmin = () => ADMINS.includes((store.data.user?.email || "").toLowerCase());
 
@@ -2142,7 +2142,7 @@ function openLook() {
   sh.onClose = () => { if (ui.lookSh === sh) ui.lookSh = null; };
 }
 // Enregistre l'apparence actuelle : met à jour le preset n° idx, ou en crée un nouveau (idx null)
-function savePreset(idx) {
+async function savePreset(idx) {
   if (!premium.isPremium()) return openPaywall("theme");
   const list = getPresets(), cur = curTheme(); delete cur.name;
   const typed = ($("#pname")?.value || "").trim().slice(0, 24);
@@ -2153,7 +2153,7 @@ function savePreset(idx) {
     if (same >= 0) return toast(`Un autre preset s'appelle déjà « ${name} »`);
     list[idx] = { ...cur, name };
   } else if (same >= 0) {
-    if (!confirm(`Un preset « ${list[same].name} » existe déjà. Le remplacer par l'apparence actuelle ?`)) return;
+    if (!(await askConfirm(`Un preset « ${list[same].name} » existe déjà. Le remplacer par l'apparence actuelle ?`, "Remplacer"))) return;
     list[same] = { ...cur, name };
   } else {
     if (list.length >= 12) return toast("12 presets maximum");
@@ -2484,7 +2484,7 @@ const A = {
   gstatus(el) {
     const id = +el.dataset.id; const g = store.data.games.get(id);
     menu(esc(g?.name || "Jeu"), G_F.filter(f => f[0] !== "all").map(([k, l]) => ({ html: G_ICON[k] + l, cur: g?.status === k, fn: () => setGame(id, k) })).map((x, i) => ({ ...x, cur: gst(g) === G_F[i][0] }))
-      .concat(g ? [{ html: I.trash + "Retirer de ma ludothèque", bad: true, fn: () => confirm(`Retirer « ${g.name} » ?`) && store.deleteGame(id) }] : []));
+      .concat(g ? [{ html: I.trash + "Retirer de ma ludothèque", bad: true, fn: async () => (await askConfirm(`Retirer « ${g.name} » ?`, "Retirer", true)) && store.deleteGame(id) }] : []));
   },
   grate(el) { const id = +el.dataset.id, n = +el.dataset.v; const g = store.data.games.get(id); if (g) store.saveGame({ ...g, rating: g.rating === n ? null : n }); },
   gplat(el) { const id = +el.dataset.id; const g = store.data.games.get(id); if (g) store.saveGame({ ...g, platform: g.platform === el.dataset.v ? null : el.dataset.v }); },
@@ -2517,8 +2517,8 @@ const A = {
     if (cur.bar) t.bar = cur.bar;
     applyTheme(t, true); lookRefresh();
   },
-  themeReset: () => {
-    if (!confirm("Remettre l'apparence par défaut (couleurs, texte, coins, barre et ordre des onglets) ? Tes presets sont conservés.")) return;
+  themeReset: async () => {
+    if (!(await askConfirm("Remettre l'apparence par défaut (couleurs, texte, coins, barre et ordre des onglets) ? Tes presets sont conservés.", "Réinitialiser"))) return;
     applyTheme(null, true);
     ui.tabOrder = {}; try { localStorage.removeItem("bobine:taborder"); } catch { }
     lookRefresh();
@@ -2556,9 +2556,9 @@ const A = {
     if (p) { const t = { ...p }; delete t.name; applyTheme(t, true); }
     lookRefresh();
   },
-  presetDel: el => {
+  presetDel: async el => {
     const list = getPresets(), i = +el.dataset.v, p = list[i]; if (!p) return;
-    if (!confirm(`Supprimer le preset « ${p.name} » ?`)) return;
+    if (!(await askConfirm(`Supprimer le preset « ${p.name} » ?`, "Supprimer", true))) return;
     list.splice(i, 1); setPresets(list);
     if (ui.lookEdit === i) { ui.lookEdit = null; ui.lookName = null; } else if (ui.lookEdit > i) ui.lookEdit--;
     ui.lookSh?.refresh();
@@ -2634,7 +2634,7 @@ const A = {
     menu(esc(s.name), [
       ["watching", I.play, "En cours"], ["later", I.mark, "À voir"], ["stopped", I.stop, "Arrêtée (ne plus suivre)"]
     ].map(([k, ic, l]) => ({ html: ic + l, cur: s.status === k, fn: () => store.saveShow({ ...s, status: k, statusManual: k !== "watching" }) }))
-      .concat([{ html: I.trash + "Retirer de ma liste", bad: true, fn: () => confirm(`Retirer « ${s.name} » et son historique ?`) && store.deleteShow(id) }]));
+      .concat([{ html: I.trash + "Retirer de ma liste", bad: true, fn: async () => (await askConfirm(`Retirer « ${s.name} » et son historique ?`, "Retirer", true)) && store.deleteShow(id) }]));
   },
   async quick(el, ev) {
     ev.stopPropagation();
@@ -2680,7 +2680,7 @@ const A = {
   },
   saveKey() { tmdb.setKey($("#tmdbk").value); requested.clear(); toast("Clé enregistrée"); ui.discover = null; },
   async refresh() { await tmdb.clearCache(); requested.clear(); details.clear(); seasons.clear(); movieD.clear(); ui.discover = null; toast("Cache vidé — rechargement des données"); renderView(); },
-  async logout() { if (confirm("Se déconnecter ?")) { await push.disable().catch(() => { }); await store.signOut(); } },
+  async logout() { if (await askConfirm("Se déconnecter ?", "Se déconnecter")) { await push.disable().catch(() => { }); await store.signOut(); } },
   delAccount() {
     const z = $("#delzone"), g = store.isGoogleUser();
     z.innerHTML = `<p style="color:var(--bad);font-size:14px;margin:0 0 8px">Action définitive. ${g ? "Google va te demander de confirmer ton compte." : "Confirme avec ton mot de passe :"}</p>
@@ -2696,8 +2696,8 @@ const A = {
     catch (e) { $("#delerr").textContent = authErr(e); }
   },
   async wipe() {
-    if (!confirm("Effacer TOUTES tes séries, épisodes vus et films ? (exporte d'abord une sauvegarde)")) return;
-    if (!confirm("Vraiment ? C'est définitif.")) return;
+    if (!(await askConfirm("Effacer TOUTES tes séries, épisodes vus et films ? (exporte d'abord une sauvegarde)", "Effacer", true))) return;
+    if (!(await askConfirm("Vraiment ? C'est définitif.", "Tout effacer", true))) return;
     await store.wipeAll(); toast("Données effacées");
   }
 };
@@ -2848,6 +2848,20 @@ function menu(title, items) {
   });
 }
 let toastT;
+// Confirmation dans l'appli (remplace confirm() du navigateur, qui affiche l'adresse du site en titre)
+function askConfirm(msg, ok = "Confirmer", danger = false) {
+  return new Promise(res => {
+    const w = document.createElement("div");
+    w.className = "cdlg";
+    w.innerHTML = `<div class="cbox" role="alertdialog" aria-modal="true"><p>${esc(msg)}</p><div class="cbtns"><button class="btn" data-k="0">Annuler</button><button class="btn ${danger ? "danger" : "pri"}" data-k="1">${esc(ok)}</button></div></div>`;
+    const kd = e => { if (e.key === "Escape") done(false); };
+    const done = v => { document.removeEventListener("keydown", kd, true); w.classList.remove("in"); setTimeout(() => w.remove(), 180); res(v); };
+    w.addEventListener("click", e => { e.stopPropagation(); const b = e.target.closest("[data-k]"); if (b) done(b.dataset.k === "1"); else if (e.target === w) done(false); });
+    document.addEventListener("keydown", kd, true);
+    document.body.appendChild(w);
+    requestAnimationFrame(() => { w.classList.add("in"); w.querySelector('[data-k="1"]').focus(); });
+  });
+}
 function toast(msg, action, fn, ms) {
   const t = $("#toast");
   t.innerHTML = esc(msg) + (action ? `<button>${esc(action)}</button>` : "");
