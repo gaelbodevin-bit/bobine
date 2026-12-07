@@ -85,7 +85,7 @@ const pimg = (path, alt, size = "w342") => path
 // ═════════════ État UI + caches de détails ═════════════
 const ui = { tab: "series", seriesFilter: "watching", sugSeg: "movie", sug: {}, movieSeg: "watchlist", seriesView: (() => { try { return localStorage.getItem("bobine:sview") || "grid"; } catch { return "grid"; } })(), q: "", pushStatus: null, mode: null };
 ui.nospoil = (() => { try { return localStorage.getItem("bobine:nospoil") === "1"; } catch { return false; } })();
-const APP_V = "v69";   // version affichée dans le journal des plantages (garder alignée sur sw.js)
+const APP_V = "v70";   // version affichée dans le journal des plantages (garder alignée sur sw.js)
 const ADMINS = ["gael.bodevin@gmail.com", "bluecellproduction@gmail.com", "fast.and.spermious@gmail.com"];
 const isAdmin = () => ADMINS.includes((store.data.user?.email || "").toLowerCase());
 
@@ -446,7 +446,7 @@ function banners() {
   if ((mo === 11 || (mo === 0 && new Date().getDate() <= 15)) && !localStorage.getItem("bobine:norecap" + ry) && store.data.shows.size + store.data.movies.size >= 3)
     h += `<div class="banner recapb">${I.spark}<div><b>Ta rétro ${ry} est prête</b><br>Ton année en séries, films et jeux.</div><button class="btn sm pri" data-a="recap" data-v="${ry}">Voir</button><button class="x" data-a="dismiss" data-v="norecap${ry}">${I.x}</button></div>`;
   const today = new Date().toDateString();
-  if (MOVE_LIVE && onOldHost && platform() === "web-installee" && localStorage.getItem("bobine:nomove") !== today)
+  if (MOVE_LIVE && onOldHost && !inAndroidApp() && platform() === "web-installee" && localStorage.getItem("bobine:nomove") !== today)
     h += `<div class="banner">${I.spark}<div><b>Playwatch a déménagé</b><br>Nouvelle adresse : app.playwatch.app. Ouvre-la, connecte-toi et ajoute-la à ton écran d'accueil : tes listes et tes réglages suivent. Tu pourras ensuite supprimer cette icône.</div><button class="btn sm pri" data-a="moveOpen">Ouvrir</button><button class="x" data-a="moveLater">${I.x}</button></div>`;
   if (!onOldHost && ui.pushStatus === "off" && ui.userDoc?.prefs?.["~hadPush"] === "1" && !localStorage.getItem("bobine:nopush2"))
     h += `<div class="banner">${I.bell}<div><b>Réactive tes notifications</b><br>Playwatch a changé d'adresse : autorise à nouveau les notifications pour être prévenu des sorties.</div><button class="btn sm pri" data-a="pushOn">Activer</button><button class="x" data-a="dismiss" data-v="nopush2">${I.x}</button></div>`;
@@ -2951,8 +2951,10 @@ function fatal(e) {
 // Les réglages gardés sur l'appareil (langue, filtres, vues, thèmes perso, messages fermés…) sont recopiés dans le
 // compte (users.prefs) et réinjectés à la première ouverture sur un nouvel appareil ou une nouvelle adresse.
 const NEW_ORIGIN = "https://app.playwatch.app", OLD_HOST = "gaelbodevin-bit.github.io";
-const MOVE_LIVE = false;   // passe à true quand app.playwatch.app sert l'appli : l'ancienne adresse redirige alors
+const MOVE_LIVE = true;   // app.playwatch.app sert l'appli : l'ancienne adresse redirige les navigateurs
 const onOldHost = location.host === OLD_HOST;
+// L'appli Android (Google Play) n'est jamais redirigée : elle passe sur la nouvelle adresse avec sa version 3
+const inAndroidApp = () => platform() === "android" || "getDigitalGoodsService" in window || document.referrer.startsWith("android-app://");
 const PREF_SKIP = /^bobine:(userdoc|premium|tmdb|rawg|refpending|seen:|badges:|bflags:|refpromo:|prefsRestored)/;
 function localPrefs() {
   const o = {};
@@ -2986,7 +2988,7 @@ function backupPrefs(d) {
 }
 // Navigateur sur l'ancienne adresse → nouvelle adresse (l'appli Android et la version installée ne sont pas redirigées)
 function moveRedirect() {
-  if (!MOVE_LIVE || !onOldHost || platform() !== "web") return false;
+  if (!MOVE_LIVE || !onOldHost || inAndroidApp() || platform() !== "web") return false;
   location.replace(NEW_ORIGIN + "/" + location.search + location.hash);
   return true;
 }
