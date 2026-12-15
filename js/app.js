@@ -85,7 +85,7 @@ const pimg = (path, alt, size = "w342") => path
 // ═════════════ État UI + caches de détails ═════════════
 const ui = { tab: "series", seriesFilter: "watching", sugSeg: "movie", sug: {}, movieSeg: "watchlist", seriesView: (() => { try { return localStorage.getItem("bobine:sview") || "grid"; } catch { return "grid"; } })(), q: "", pushStatus: null, mode: null };
 ui.nospoil = (() => { try { return localStorage.getItem("bobine:nospoil") === "1"; } catch { return false; } })();
-const APP_V = "v70";   // version affichée dans le journal des plantages (garder alignée sur sw.js)
+const APP_V = "v71";   // version affichée dans le journal des plantages (garder alignée sur sw.js)
 const ADMINS = ["gael.bodevin@gmail.com", "bluecellproduction@gmail.com", "fast.and.spermious@gmail.com"];
 const isAdmin = () => ADMINS.includes((store.data.user?.email || "").toLowerCase());
 
@@ -1491,11 +1491,17 @@ function trackOrigin(d) {
   if (Object.keys(patch).length) { store.setUserDoc(patch).catch(() => { }); Object.assign(d, patch); }
   const day = new Date().toDateString(), k = "bobine:seen:" + u.uid;
   try { if (localStorage.getItem(k) === day + plat) return; } catch { }
-  store.setSignup({
+  // Taille de la bibliothèque (séries, films, jeux) : relevée une fois la synchro faite, pour les stats d'usage
+  const size = c => { const m = store.data[c]; return m ? (m.size ?? Object.keys(m).length) : 0; };
+  store.whenSynced(8000).then(() => new Promise(r => setTimeout(r, store.data.gamesReady ? 0 : 3000))).then(() => store.setSignup({
     email: u.email || null, origin: d.origin, createdAt: u.created || null, platforms: d.platforms || { [plat]: now },
     lastSeen: now, lastPlatform: plat, v: APP_V, lang: UILANG, region: UIREGION, premium: premium.isPremium(),
     premiumSource: store.data.entitlement?.source || null, referredBy: ui.ref?.referredBy || null
-  }).then(() => { try { localStorage.setItem(k, day + plat); } catch { } }).catch(e => { if (e?.code !== "permission-denied") logError(e, "signup"); });
+  })).then(() => {
+    try { localStorage.setItem(k, day + plat); } catch { }
+    // Écriture séparée : refusée sans dommage tant que les règles Firestore n'autorisent pas ces champs
+    store.setSignup({ shows: size("shows"), movies: size("movies"), games: size("games") }).catch(() => { });
+  }).catch(e => { if (e?.code !== "permission-denied") logError(e, "signup"); });
 }
 function openSignups() {
   const sh = openSheet(sh => {
@@ -1507,6 +1513,15 @@ function openSignups() {
     const actL = d => L.filter(r => r.lastSeen && now - r.lastSeen < d * 86400e3), a30 = actL(30), onPlay = a30.filter(r => r.lastPlatform === "android").length;
     h += `<h3 style="margin:0 0 8px;font-size:15px">Utilisateurs actifs</h3><div class="stats" style="grid-template-columns:repeat(3,1fr);margin-bottom:8px"><div class="stat"><b>${actL(1).length}</b><span>24 h</span></div><div class="stat"><b>${actL(7).length}</b><span>7 jours</span></div><div class="stat"><b>${a30.length}</b><span>30 jours</span></div></div>`;
     h += `<p style="color:var(--mu);font-size:12.5px;margin:0 0 16px">Sur 30 jours : ${onPlay} sur l'appli Google Play, ${a30.length - onPlay} sur le web (navigateur ou version installée). La Play Console ne compte que les premiers.</p>`;
+    // Jeux vidéo : qui en suit (taille de bibliothèque envoyée depuis la v71) + usage du service de jeux (compteurs du relais)
+    const libL = L.filter(r => typeof r.games === "number"), gUsers = libL.filter(r => r.games > 0).length, gTot = libL.reduce((a, r) => a + (r.games || 0), 0);
+    const G = sh.state.gstats, from = d => new Date(now - d * 864e5).toISOString().slice(0, 10);
+    const gsum = (d, f) => (G || []).filter(x => x.day >= from(d)).reduce((a, x) => a + (f(x) || 0), 0);
+    const s30 = gsum(30, x => x.total), pct = n => s30 ? Math.round(n * 100 / s30) + " %" : "—";
+    h += `<h3 style="margin:0 0 8px;font-size:15px">Jeux vidéo</h3><div class="stats" style="grid-template-columns:repeat(3,1fr);margin-bottom:8px"><div class="stat"><b>${gUsers}<small style="font-size:13px;color:var(--mu)"> / ${libL.length}</small></b><span>comptes avec des jeux</span></div><div class="stat"><b>${gTot}</b><span>jeux suivis</span></div><div class="stat"><b>${G ? gsum(7, x => x.search) : "…"}</b><span>recherches 7 j</span></div></div>`;
+    h += `<p style="color:var(--mu);font-size:12.5px;margin:0 0 16px">${!G ? "Chargement des compteurs du service de jeux…" : s30
+      ? `Sur 30 jours : ${s30} appels au service de jeux (${gsum(30, x => x.search)} recherches, ${gsum(30, x => x.detail)} fiches). Réponses : RAWG ${pct(gsum(30, x => x.src?.rawg))}, cache commun ${pct(gsum(30, x => x.src?.cache))}, IGDB (secours) ${pct(gsum(30, x => x.src?.igdb))}, ancienne réponse ${pct(gsum(30, x => x.src?.stale))}, échecs ${pct(gsum(30, x => x.src?.none))}.`
+      : "Aucun appel compté pour l'instant (les compteurs démarrent avec le redéploiement du service de jeux)."} « Comptes avec des jeux » ne compte que les comptes ouverts depuis la v71.</p>`;
     h += `<h3 style="margin:0 0 8px;font-size:15px">Inscriptions</h3><div class="stats" style="margin-bottom:12px"><div class="stat"><b>${L.length}</b><span>comptes</span></div><div class="stat"><b>${week}</b><span>créés en 7 j</span></div><div class="stat"><b>${cnt("android")}</b><span>via Google Play</span></div><div class="stat"><b>${cnt("web") + cnt("web-installee")}</b><span>via le web</span></div></div>`;
     h += `<div class="chips" style="margin-bottom:8px">${[["all", "Tous"], ["android", "Google Play"], ["web", "Web"], ["avant-suivi", "Anciens"]].map(([k, n]) => `<button class="chip${f === k ? " on" : ""}" data-a="signupF" data-v="${k}">${n}</button>`).join("")}</div>`;
     const so = sh.state.sort || "created";
@@ -1526,6 +1541,7 @@ function openSignups() {
   });
   store.listSignups().then(l => { sh.state.list = l; sh.refresh(); })
     .catch(e => { sh.state.err = e.code === "permission-denied" ? "Accès refusé : il faut publier les nouvelles règles Firestore (collection « signups »)." : (e.message || String(e)); sh.refresh(); });
+  store.listGameStats(30).then(g => { sh.state.gstats = g; sh.refresh(); }).catch(() => { sh.state.gstats = []; sh.refresh(); });
 }
 
 // ═════════════ Calendrier abonnable (Premium) ═════════════
@@ -3038,7 +3054,12 @@ async function startApp() {
     if (!d) return;
     if (restorePrefs(d)) { location.reload(); return; }
     ui.userDoc = d; if (typeof d.nospoil === "boolean" && d.nospoil !== ui.nospoil) setNoSpoil(d.nospoil, true); syncPresets(d);
-    trackOrigin(d); refStartup(d);
+    trackOrigin(d);
+    // Compte « board » (bluecellproduction) : on ouvre directement le panneau de gestion avec les stats
+    const board = (store.data.user?.email || "").toLowerCase() === "bluecellproduction@gmail.com";
+    let boardOpened = false; try { boardOpened = sessionStorage.getItem("bobine:boardOpened") === "1"; } catch { }
+    if (board && !boardOpened && !location.hash.slice(1)) { try { sessionStorage.setItem("bobine:boardOpened", "1"); } catch { } setTimeout(openSignups, 300); }
+    else refStartup(d);
     // Apparence : celle du compte si elle est plus récente (déjà appliquée au démarrage si elle était arrivée à temps) ;
     // sinon (première fois), on envoie celle de cet appareil
     if (!lookDone && !applyAccountLook(d) && !d.look && lookAtLocal()) syncLookSoon();

@@ -31,10 +31,15 @@ service cloud.firestore {
     // Registre des comptes : chaque compte écrit SA fiche (champs limités), seul l'administrateur peut lire la liste.
     match /signups/{uid} {
       allow create, update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['email', 'origin', 'createdAt', 'platforms', 'lastSeen', 'lastPlatform', 'v', 'lang', 'region', 'premium', 'premiumSource', 'referredBy'])
+        && request.resource.data.keys().hasOnly(['email', 'origin', 'createdAt', 'platforms', 'lastSeen', 'lastPlatform', 'v', 'lang', 'region', 'premium', 'premiumSource', 'referredBy', 'shows', 'movies', 'games'])
         && (!('email' in request.resource.data) || request.resource.data.email == null || request.resource.data.email == request.auth.token.email);
       allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
       allow delete: if isAdmin();
+    }
+    // Compteurs d'usage du relais jeux vidéo (écrits par le serveur) : lecture admin.
+    match /gstats/{day} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
     // Cache du calendrier abonnable : serveur uniquement.
     match /calcache/{id} {

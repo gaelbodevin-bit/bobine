@@ -9,7 +9,7 @@
 //    décalé de IGDB_OFFSET (900 000 000 + id IGDB) pour ne jamais se mélanger aux identifiants RAWG.
 import functions from "@google-cloud/functions-framework";
 import { initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 
 initializeApp();
@@ -20,6 +20,16 @@ const IGDB_SECRET = (process.env.IGDB_CLIENT_SECRET || "").trim();
 export const IGDB_OFFSET = 900000000;
 const H = 3600e3;
 const ORIGINS = [/^https:\/\/gaelbodevin-bit\.github\.io$/, /^https:\/\/((www|app)\.)?playwatch\.app$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+
+// ─────────────── Compteurs d'usage (gstats/AAAA-MM-JJ, lus par le panneau admin) ───────────────
+// total, recherches / fiches de jeu, et d'où vient la réponse : rawg, igdb, cache, stale (ancienne réponse), none (échec)
+function countUse(path, query, src) {
+  const day = new Date().toISOString().slice(0, 10);
+  const kind = path === "/games" ? (query.search ? "search" : "list") : "detail";
+  const s = String(src || "none").replace(/^cache-.*/, "cache").replace(/^stale-.*/, "stale");
+  const p = db.doc(`gstats/${day}`).set({ day, total: FieldValue.increment(1), [kind]: FieldValue.increment(1), src: { [s]: FieldValue.increment(1) } }, { merge: true }).catch(() => { });
+  return Promise.race([p, new Promise(r => setTimeout(r, 800))]);
+}
 
 // ─────────────── Cache Firestore ───────────────
 const keyOf = (path, params) => createHash("sha1").update(path + "?" + new URLSearchParams(Object.entries(params).sort()).toString()).digest("hex");
@@ -216,6 +226,7 @@ functions.http("games", async (req, res) => {
   // Réservé à l'appli (navigateur sur les adresses autorisées) — limite les abus de la clé RAWG
   if (origin && !ORIGINS.some(r => r.test(origin))) return res.status(403).send("");
   const out = await handle(req.path.replace(/\/+$/, "") || "/", req.query || {});
+  if (out.status !== 404 || out.src !== "none") await countUse(req.path.replace(/\/+$/, "") || "/", req.query || {}, out.src);
   res.set("X-Source", out.src);
   res.set("Access-Control-Expose-Headers", "X-Source");
   res.set("Cache-Control", out.status === 200 ? "public, max-age=600" : "no-store");

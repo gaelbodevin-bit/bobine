@@ -356,6 +356,13 @@ export async function listSignups(n = 300) {
   const snap = await fs.getDocs(fs.query(fs.collection(db, "signups"), fs.orderBy("createdAt", "desc"), fs.limit(n)));
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
+// Compteurs du relais jeux vidéo (un document par jour, AAAA-MM-JJ) : lecture admin
+export async function listGameStats(days = 30) {
+  const { db, fs } = fb;
+  const from = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+  const snap = await fs.getDocs(fs.query(fs.collection(db, "gstats"), fs.where("day", ">=", from), fs.orderBy("day", "asc")));
+  return snap.docs.map(d => d.data());
+}
 
 // ═════════════════ Journal des plantages ═════════════════
 // Chaque erreur est d'abord gardée sur l'appareil (au cas où Firebase lui-même ne se charge pas),
